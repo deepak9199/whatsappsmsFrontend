@@ -15,8 +15,8 @@ Browser → Supabase ← worker → WhatsApp. The worker must run all the time.
 Node.js 22 or newer, a Supabase project, and a spare WhatsApp number.
 
 ## 3. Database
-In the Supabase SQL editor run, in order: `001`, `002`, `003`, `005`, `006`, `007`, `008`, `009`, `010`, `011` (there is no `004`). `011_api_sessions` lets the API add numbers and refresh the QR.
-Run each once. **If your database is already set up, run only `011`, once.** If `005` fails on `pg_cron`, enable Cron in the dashboard and run it again.
+In the Supabase SQL editor run, in order: `001`, `002`, `003`, `005`, `006`, `007`, `008`, `009`, `010`, `011`, `012`, `013` (there is no `004`). `013_history` keeps only the newest 10 messages per number from the last 7 days. `012_phone` asks for the number when it is added. `011_api_sessions` lets the API add numbers and refresh the QR.
+Run each once. **If your database is already set up, run only `011`, `012` and `013`, in order, once each.** If `005` fails on `pg_cron`, enable Cron in the dashboard and run it again.
 
 ## 4. Keys (Settings → API Keys)
 | Key | Goes in |
@@ -61,7 +61,7 @@ Open http://localhost:4200. In Supabase → Authentication → URL Configuration
 
 ## 8. First use
 1. Create an account and sign in.
-2. **Add number**, then scan the QR (WhatsApp → Linked devices → Link a device).
+2. Type the WhatsApp number with country code, click **Add number**, then scan the QR (WhatsApp → Linked devices → Link a device).
 3. Add a contact (country code, digits only) and tick consent.
 4. Send a message. Status: queued → sent → delivered → read.
 
@@ -73,7 +73,8 @@ Base: `https://YOUR-REF.supabase.co/functions/v1/api`, header `x-api-key: wk_...
 | Call | Body |
 |---|---|
 | `GET /sessions` | |
-| `POST /sessions` (add a number, up to 5) | |
+| `GET /messages?session_id=...` (history: last 7 days, newest 10) | |
+| `POST /sessions` (add a number, up to 5, no duplicates in one account) | `phone` |
 | `GET /sessions/{id}` (status and QR text) | |
 | `POST /sessions/{id}/refresh-qr` (only when `qr_expired` or `logged_out`) | |
 | `POST /sessions/{id}/logout` | |
@@ -82,7 +83,7 @@ Base: `https://YOUR-REF.supabase.co/functions/v1/api`, header `x-api-key: wk_...
 | `POST /messages` (needs `Idempotency-Key` header) | `session_id`, `phone`, `body`, optional `media_path` |
 | `GET /messages/{id}` | |
 
-**Connect a number by API:** `POST /sessions`, then `GET /sessions/{id}` every few seconds. While `status` is `qr`, show the `qr` text as a QR image. Stop at `connected`.
+**Connect a number by API:** `POST /sessions` with `phone`, then `GET /sessions/{id}` every few seconds. While `status` is `qr`, show the `qr` text as a QR image. Stop at `connected`.
 
 Call it from a server, because a key in browser code can be copied. If a web page must call it, allow its domain (no path, no `/` at the end; the list replaces the old one):
 ```bash

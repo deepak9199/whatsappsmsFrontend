@@ -138,6 +138,7 @@ export class App implements OnDestroy {
   private auth = db.auth.onAuthStateChange((e, s) => {
     if (e === 'PASSWORD_RECOVERY') this.recovering.set(true);
     this.user.set(s?.user.id ?? null);
+    if (e === 'SIGNED_OUT') this.error.set('');
     setTimeout(() => this.refresh()); // run outside the auth callback to avoid a lock
   });
 
@@ -153,16 +154,20 @@ export class App implements OnDestroy {
 
   // Polling keeps this simple for testing. Switch to Realtime Broadcast before scaling.
   async refresh() {
-    if (!this.user()) { this.sessions.set([]); this.selected.set(null); return; }
-    this.sessions.set(this.check(await db.from('wa_sessions').select('id,phone,status,qr,note').order('created_at')) ?? []);
+    const user = this.user();
+    if (!user) { this.sessions.set([]); this.selected.set(null); this.contacts.set([]); this.messages.set([]); this.qr.set(''); return; }
+    const list = await db.from('wa_sessions').select('id,phone,status,qr,note').order('created_at');
+    if (this.user() !== user) return; // signed out while loading
+    this.sessions.set(this.check(list) ?? []);
     const id = this.selected() ?? this.sessions()[0]?.id;
     if (!id) return;
     this.selected.set(id);
     const [c, m] = await Promise.all([
       db.from('contacts').select('phone,opted_out_at').eq('session_id', id),
-      db.from('messages').select('id,phone,body,status').eq('session_id', id).order('id', { ascending: false }).limit(20),
+      db.from('messages').select('id,phone,body,status').eq('session_id', id)
+        .gte('created_at', new Date(Date.now() - 7 * 86_400_000).toISOString()).order('id', { ascending: false }).limit(10),
     ]);
-    if (this.selected() !== id) return;
+    if (this.user() !== user || this.selected() !== id) return;
     this.contacts.set(this.check(c) ?? []);
     this.messages.set(this.check(m) ?? []);
     const code = this.current()?.qr;
