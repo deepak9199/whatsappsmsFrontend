@@ -20,12 +20,18 @@ const LABELS: Record<string, string> = {
   </header>
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
-  @if (!user()) {
+  @if (recovering()) {
+    <section class="narrow">
+      <input type="password" [(ngModel)]="newPassword" placeholder="New password (8+ characters)" aria-label="New password">
+      <button [disabled]="newPassword.length < 8" (click)="savePassword()">Save new password</button>
+    </section>
+  } @else if (!user()) {
     <section class="narrow">
       <input type="email" [(ngModel)]="email" placeholder="Email" aria-label="Email">
       <input type="password" [(ngModel)]="password" placeholder="Password" aria-label="Password">
       <button (click)="signIn()">Sign in</button>
       <button class="plain" (click)="signUp()">Create account</button>
+      <button class="plain" (click)="forgot()">Forgot password</button>
     </section>
   } @else {
     <main>
@@ -117,6 +123,8 @@ export class App implements OnDestroy {
   contacts = signal<any[]>([]);
   messages = signal<any[]>([]);
   qr = signal('');
+  recovering = signal(false);
+  newPassword = '';
   file?: File;
   picked?: HTMLInputElement;
   secret = signal('');
@@ -124,7 +132,8 @@ export class App implements OnDestroy {
   error = signal('');
   email = ''; password = ''; newPhone = ''; consent = false; to = ''; body = '';
   private timer = setInterval(() => this.refresh(), 3000);
-  private auth = db.auth.onAuthStateChange((_e, s) => {
+  private auth = db.auth.onAuthStateChange((e, s) => {
+    if (e === 'PASSWORD_RECOVERY') this.recovering.set(true);
     this.user.set(s?.user.id ?? null);
     setTimeout(() => this.refresh()); // run outside the auth callback to avoid a lock
   });
@@ -165,6 +174,14 @@ export class App implements OnDestroy {
   async signUp() {
     this.check(await db.auth.signUp({ email: this.email, password: this.password }));
     this.error.set('Account created. If email confirmation is on, confirm it, then sign in.');
+  }
+  async forgot() {
+    this.check(await db.auth.resetPasswordForEmail(this.email, { redirectTo: location.origin }));
+    this.error.set('If that account exists, a reset link has been emailed.');
+  }
+  async savePassword() {
+    this.check(await db.auth.updateUser({ password: this.newPassword }));
+    this.newPassword = ''; this.recovering.set(false);
   }
   async signOut() { this.secret.set(''); await db.auth.signOut(); } // WhatsApp stays linked
   async addNumber() { this.select(this.check(await db.rpc('create_session'))); }
