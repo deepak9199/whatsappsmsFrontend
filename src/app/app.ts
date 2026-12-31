@@ -57,6 +57,9 @@ const LABELS: Record<string, string> = {
           @if (secret()) { <p>Copy this now, it is shown once: <code style="overflow-wrap:anywhere">{{ secret() }}</code></p> }
           <p>Session ID for API calls: <code>{{ s.id }}</code></p>
 
+          @if (s.status === 'qr_expired' || s.status === 'logged_out') {
+            <button (click)="refreshQr()">Refresh QR</button>
+          }
           @if (['new','qr','qr_expired','logged_out'].includes(s.status)) {
             <button class="plain" (click)="removeNumber()">Delete this number</button>
           }
@@ -182,6 +185,11 @@ export class App implements OnDestroy {
       if (!gone?.length) break;
     }
     this.selected.set(null); this.secret.set(''); this.contacts.set([]); this.messages.set([]); this.refresh();
+  }
+  async refreshQr() {
+    this.check(await db.rpc('refresh_qr', { p_id: this.selected() }));
+    this.qr.set('');
+    this.refresh();
   }
   async removeNumber() {
     if (!confirm('Delete this number with its contacts and messages?')) return;
