@@ -38,14 +38,16 @@ const LABELS: Record<string, string> = {
       <nav>
         @for (s of sessions(); track s.id; let i = $index) {
           <button class="number" [class.active]="s.id === selected()" (click)="select(s.id)">
-            Number {{ i + 1 }} <small [attr.data-state]="s.status">{{ label(s.status) }}</small>
+            {{ s.phone || 'Number ' + (i + 1) }} <small [attr.data-state]="s.status">{{ label(s.status) }}</small>
           </button>
         }
-        <button (click)="addNumber()">Add number</button>
+        <input [(ngModel)]="newNumber" inputmode="numeric" placeholder="WhatsApp number with country code, e.g. 919800000000" aria-label="WhatsApp number to add">
+        <button [disabled]="!newNumber.trim()" (click)="addNumber()">Add number</button>
       </nav>
 
       @if (current(); as s) {
         <div>
+          @if (s.status === 'logged_out' && s.note) { <p class="error">{{ s.note }}</p> }
           @if (s.status === 'qr' && qr()) {
             <section class="scan">
               <img [src]="qr()" alt="WhatsApp QR code" width="260" height="260">
@@ -123,6 +125,7 @@ export class App implements OnDestroy {
   contacts = signal<any[]>([]);
   messages = signal<any[]>([]);
   qr = signal('');
+  newNumber = '';
   recovering = signal(false);
   newPassword = '';
   file?: File;
@@ -151,7 +154,7 @@ export class App implements OnDestroy {
   // Polling keeps this simple for testing. Switch to Realtime Broadcast before scaling.
   async refresh() {
     if (!this.user()) { this.sessions.set([]); this.selected.set(null); return; }
-    this.sessions.set(this.check(await db.from('wa_sessions').select('id,status,qr').order('created_at')) ?? []);
+    this.sessions.set(this.check(await db.from('wa_sessions').select('id,phone,status,qr,note').order('created_at')) ?? []);
     const id = this.selected() ?? this.sessions()[0]?.id;
     if (!id) return;
     this.selected.set(id);
@@ -184,7 +187,15 @@ export class App implements OnDestroy {
     this.newPassword = ''; this.recovering.set(false);
   }
   async signOut() { this.secret.set(''); await db.auth.signOut(); } // WhatsApp stays linked
-  async addNumber() { this.select(this.check(await db.rpc('create_session'))); }
+  async addNumber() {
+    const phone = this.newNumber.replace(/\D/g, '');
+    const found = this.sessions().find(s => s.phone === phone);
+    if (found) { this.select(found.id); alert('This number is already added.'); return; }
+    const { data: id, error } = await db.rpc('create_session', { p_phone: phone });
+    if (error) { alert(error.message); return; }
+    this.newNumber = '';
+    this.select(id);
+  }
   async logout() {
     if (!confirm('Unlink this number from WhatsApp?')) return;
     this.check(await db.rpc('logout_session', { p_id: this.selected() }));
