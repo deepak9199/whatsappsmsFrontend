@@ -176,7 +176,7 @@ export class App implements OnDestroy {
     this.error.set('Account created. If email confirmation is on, confirm it, then sign in.');
   }
   async forgot() {
-    this.check(await db.auth.resetPasswordForEmail(this.email, { redirectTo: location.origin }));
+    this.check(await db.auth.resetPasswordForEmail(this.email, { redirectTo: document.baseURI }));
     this.error.set('If that account exists, a reset link has been emailed.');
   }
   async savePassword() {
